@@ -1,6 +1,12 @@
 -- Obby automatico: pegar en un Script dentro de ServerScriptService
 local Players = game:GetService("Players")
 
+-- Si ya hay un Obby armado, se reemplaza
+local viejo = workspace:FindFirstChild("Obby")
+if viejo then
+	viejo:Destroy()
+end
+
 local carpeta = Instance.new("Folder")
 carpeta.Name = "Obby"
 carpeta.Parent = workspace
@@ -88,11 +94,54 @@ lava.Touched:Connect(function(parte)
 	end
 end)
 
+-- Pared de lava que persigue
+local VELOCIDAD = 6  -- mas alto = mas dificil
+local ESPERA = 3     -- segundos antes de que arranque
+local VENTAJA = 25   -- distancia detras tuyo al aparecer
+
+local pared = bloque(Vector3.new(40, 30, 2), Vector3.new(0, ALTURA, -VENTAJA), Color3.fromRGB(255, 60, 0), Enum.Material.Neon)
+pared.CanCollide = false
+pared.Transparency = 0.2
+
+local paredZ = -VENTAJA
+local quieta = ESPERA
+local listos = {}  -- jugadores ya puestos en su checkpoint
+
+game:GetService("RunService").Heartbeat:Connect(function(dt)
+	if next(listos) == nil then
+		return
+	end
+	if quieta > 0 then
+		quieta -= dt
+	else
+		paredZ = math.min(paredZ + VELOCIDAD * dt, meta.Position.Z - 9)
+	end
+	pared.Position = Vector3.new(0, ALTURA, paredZ)
+
+	for jugador in listos do
+		local personaje = jugador.Character
+		local raiz = personaje and personaje:FindFirstChild("HumanoidRootPart")
+		local humanoide = personaje and personaje:FindFirstChildOfClass("Humanoid")
+		if raiz and humanoide and humanoide.Health > 0 and not ganadores[jugador] then
+			if raiz.Position.Z <= paredZ + 1 then
+				listos[jugador] = nil
+				humanoide.Health = 0
+			end
+		end
+	end
+end)
+
 -- Reaparecer en el ultimo checkpoint
 local function preparar(jugador)
 	local function aparecer(personaje)
+		listos[jugador] = nil
 		task.wait(0.2)
-		personaje:PivotTo(puntos[jugador] or inicio)
+		local destino = puntos[jugador] or inicio
+		personaje:PivotTo(destino)
+		-- la pared vuelve atras de tu checkpoint
+		paredZ = destino.Z - VENTAJA
+		quieta = ESPERA
+		listos[jugador] = true
 	end
 	jugador.CharacterAdded:Connect(aparecer)
 	if jugador.Character then
@@ -108,4 +157,5 @@ end
 Players.PlayerRemoving:Connect(function(jugador)
 	puntos[jugador] = nil
 	ganadores[jugador] = nil
+	listos[jugador] = nil
 end)
